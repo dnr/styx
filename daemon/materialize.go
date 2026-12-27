@@ -240,29 +240,31 @@ tryAgain:
 	digs := cdig.FromSliceAlias(ent.Digests)
 	cshift := ent.ChunkShiftDef()
 	roundedUp := false
+	// choose the copy method once per attempt
+	tryClone := !cloneFailed.Load()
 	for i, dig := range digs {
 		loc := locs[dig]
 		size := cshift.FileChunkSize(ent.Size, i == len(digs)-1)
-		if !cloneFailed.Load() {
+		if tryClone {
 			if cfd := readFds[loc.SlabId].cacheFd; cfd > 0 {
 				sizeUp := int(s.blockShift.Roundup(size))
 				roundedUp = sizeUp != int(size)
 				roff := int64(loc.Addr) << s.blockShift
 				woff := int64(i) << cshift
+				// use copy_file_range to reflink where supported, otherwise copy in kernel.
+				// the explicit reflink code is below if you want to try that.
 				var rsize int
 				rsize, err = unix.CopyFileRange(cfd, &roff, int(dst.Fd()), &woff, sizeUp, 0)
 				if err == nil && rsize != sizeUp {
-					// we rounded size up to our erofs block size (4k for now), but it's possible
-					// the target fs is using larger blocks. in that case this may fail.
 					err = io.ErrShortWrite
 				}
 				// err = unix.IoctlFileCloneRange(
 				// 	int(dst.Fd()),
 				// 	&unix.FileCloneRange{
 				// 		Src_fd:      int64(cfd),
-				// 		Src_offset:  uint64(loc.Addr) << s.blockShift,
+				// 		Src_offset:  uint64(roff),
 				// 		Src_length:  uint64(sizeUp),
-				// 		Dest_offset: uint64(i) << common.ChunkShift,
+				// 		Dest_offset: uint64(woff),
 				// 	})
 			} else {
 				err = errCachefdNotFound
