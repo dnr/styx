@@ -102,7 +102,7 @@ func appendSph(loc []byte, sph Sph) []byte {
 	return newLoc
 }
 
-func (s *Server) openDb() (err error) {
+func (s *Server) openDb() (retErr error) {
 	opts := bbolt.Options{
 		NoFreelistSync: true,
 		FreelistType:   bbolt.FreelistMapType,
@@ -133,10 +133,16 @@ func (s *Server) openDb() (err error) {
 		}
 	}
 
-	s.db, err = bbolt.Open(dbPath, 0644, &opts)
-	if err != nil {
-		return err
+	s.db, retErr = bbolt.Open(dbPath, 0644, &opts)
+	if retErr != nil {
+		return retErr
 	}
+	defer func() {
+		if retErr != nil {
+			s.db.Close()
+			s.db = nil
+		}
+	}()
 	// we only use batching for updating the presence map, which is a background thing,
 	// so this can take longer.
 	s.db.MaxBatchDelay = 1000 * time.Millisecond
@@ -150,6 +156,18 @@ func (s *Server) openDb() (err error) {
 		have := binary.LittleEndian.Uint32(b)
 		if have != schemaLatest {
 			return fmt.Errorf("mismatched schema version %d != %d", have, schemaLatest)
+		}
+		return nil
+	}
+
+	checkOnDemand := func(mb *bbolt.Bucket, initializing bool) error {
+		if initializing && s.cfg.NonOnDemand {
+			if retErr = mb.Put(metaNonOnDemand, []byte{}); retErr != nil {
+				return retErr
+			}
+		} else if nonOnDemand := mb.Get(metaNonOnDemand) != nil; nonOnDemand != s.cfg.NonOnDemand {
+			return fmt.Errorf("cache mode mismatch (stored non-on-demand=%t, requested=%t)",
+				nonOnDemand, s.cfg.NonOnDemand)
 		}
 		return nil
 	}
@@ -176,7 +194,12 @@ func (s *Server) openDb() (err error) {
 	}
 
 	return s.db.Update(func(tx *bbolt.Tx) error {
+		initializing := tx.Bucket(metaBucket) == nil
 		if mb, err := tx.CreateBucketIfNotExists(metaBucket); err != nil {
+			return err
+		} else if err = checkSchemaVer(mb); err != nil {
+			return err
+		} else if err = checkOnDemand(mb, initializing); err != nil {
 			return err
 		} else if _, err = tx.CreateBucketIfNotExists(chunkBucket); err != nil {
 			return err
@@ -191,8 +214,6 @@ func (s *Server) openDb() (err error) {
 		} else if _, err = tx.CreateBucketIfNotExists(catalogRBucket); err != nil {
 			return err
 		} else if _, err = tx.CreateBucketIfNotExists(fakeCacheBucket); err != nil {
-			return err
-		} else if err = checkSchemaVer(mb); err != nil {
 			return err
 		} else if err = loadParams(mb); err != nil {
 			return err

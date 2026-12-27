@@ -105,8 +105,9 @@ type (
 	// }
 
 	Config struct {
-		CachePath  string
-		PublicSock string
+		CachePath   string
+		PublicSock  string
+		NonOnDemand bool
 
 		ErofsBlockShift int
 		// SmallFileCutoff int
@@ -146,9 +147,8 @@ func NewServer(cfg Config) *Server {
 	}
 }
 
-// TODO(file): do we need to condition this anymore?
 func (s *Server) ondemand() bool {
-	return true
+	return !s.cfg.NonOnDemand
 }
 
 func (s *Server) p() *postinit {
@@ -218,7 +218,9 @@ func (s *Server) Start() error {
 		return fmt.Errorf("error setting up database in %s: %w", s.cfg.CachePath, err)
 	}
 
-	s.locache.init()
+	if s.ondemand() {
+		s.locache.init()
+	}
 
 	if err := s.setupKnownSlabs(); err != nil {
 		return err
@@ -234,7 +236,9 @@ func (s *Server) Start() error {
 
 	s.shutdownWait.Go(s.pruneRecentCaches)
 
-	s.restoreMounts()
+	if s.ondemand() {
+		s.restoreMounts()
+	}
 
 	s.cfg.FdStore.Ready()
 

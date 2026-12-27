@@ -70,6 +70,7 @@ func withDaemonConfig(c *cobra.Command) *daemon.Config {
 	}
 
 	c.Flags().StringVar(&cfg.CachePath, "cache", "/var/cache/styx", "path to local cache (also socket and db)")
+	c.Flags().BoolVar(&cfg.NonOnDemand, "non-on-demand", false, "use regular files for the cache and disable on-demand mounts")
 	c.Flags().StringVar(&cfg.PublicSock, "public_socket", "/var/run/styx.sock",
 		"socket for non-root users to run limited commands, set to empty string to disable")
 	c.Flags().IntVar(&cfg.ErofsBlockShift, "block_shift", 12, "block size bits for local fs images")

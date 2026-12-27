@@ -45,6 +45,7 @@ type (
 		upstreamHost   string
 		upstreamUrl    string
 		chunkSizer     func(int64) shift.Shift
+		nonOnDemand    bool
 
 		tdserver   *http.Server
 		manifester service
@@ -164,18 +165,23 @@ func (tb *testBase) startDaemon() {
 		tb.t.Error("start manifester before daemon")
 	}
 
-	d := daemon.NewServer(daemon.Config{
-		CachePath:       tb.cachedir,
-		ErofsBlockShift: blockShift,
-		// SmallFileCutoff: 224,
-		RequestConcurrency: 16,
-		IsTesting:          true,
-		FdStore:            tb,
-	})
+	d := daemon.NewServer(tb.daemonConfig())
 	err := d.Start()
 	require.NoError(tb.t, err)
 	tb.t.Log("daemon running in", tb.cachedir)
 	tb.daemon = d
+}
+
+func (tb *testBase) daemonConfig() daemon.Config {
+	return daemon.Config{
+		CachePath:       tb.cachedir,
+		ErofsBlockShift: blockShift,
+		NonOnDemand:     tb.nonOnDemand,
+		// SmallFileCutoff: 224,
+		RequestConcurrency: 16,
+		IsTesting:          true,
+		FdStore:            tb,
+	}
 }
 
 func (tb *testBase) initDaemon() {

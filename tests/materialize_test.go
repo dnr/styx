@@ -1,9 +1,13 @@
 package tests
 
 import (
+	"net/http"
+	"os"
 	"path/filepath"
 	"testing"
 
+	"github.com/dnr/styx/common/client"
+	"github.com/dnr/styx/daemon"
 	"github.com/stretchr/testify/require"
 )
 
@@ -31,4 +35,38 @@ func TestMaterialize(t *testing.T) {
 	mp5 := tb.materialize("cd1nbildgzzfryjg82njnn36i4ynyf8h-bash-interactive-5.1-p16-man")
 	man1 := filepath.Join(mp5, "share", "man", "man1", "bash.1.gz")
 	require.Equal(t, "0s9d681f8smlsdvbp6lin9qrbsp3hz3dnf4pdhwi883v8l1486r7", tb.nixHash(man1))
+}
+
+func TestMaterializeNonOnDemand(t *testing.T) {
+	tb := newTestBase(t)
+	tb.nonOnDemand = true
+	tb.startAll()
+	require.False(t, tb.debug().OnDemand)
+
+	const storePath = "v35ysx9k1ln4c6r7lj74204ss4bw7l5l-openssl-3.0.12-man"
+	const expectedHash = "0v60mg7qj7mfd27s1nnldb0041ln08xs1bw7zn1mmjiaq02myzlh"
+	require.Equal(t, expectedHash, tb.nixHash(tb.materialize(storePath)))
+	for _, name := range []string{"slab0meta", "slab11000data"} {
+		_, err := os.Stat(filepath.Join(tb.cachedir, "slabs", name))
+		require.ErrorIs(t, err, os.ErrNotExist)
+	}
+
+	c := client.NewClient(filepath.Join(tb.cachedir, daemon.Socket))
+	var res daemon.Status
+	code, err := c.Call(daemon.MountPath, daemon.MountReq{
+		Upstream:   tb.upstreamUrl,
+		StorePath:  storePath,
+		MountPoint: t.TempDir(),
+	}, &res)
+	require.NoError(t, err)
+	require.Equal(t, http.StatusPreconditionFailed, code)
+
+	tb.daemon.Stop()
+	tb.daemon = nil
+	cfg := tb.daemonConfig()
+	cfg.NonOnDemand = false
+	require.ErrorContains(t, daemon.NewServer(cfg).Start(), "cache mode mismatch (stored non-on-demand=true, requested=false)")
+
+	tb.startDaemon()
+	require.Equal(t, expectedHash, tb.nixHash(tb.materialize(storePath)))
 }

@@ -450,6 +450,11 @@ Downloading the data is done with the same parameters as prefetch.
 You can tell Nix to use Styx to materialize packages using the
 `styx-materialize` setting.
 
+If you want to use materialize only and not any of the on-demand features, run
+the styx daemon with `--non-on-demand`. In that mode, it won't require any
+unusual kernel modules. The on-demand mode is permanent setting, it can't be
+switched after initializing the cache (yet).
+
 ### Vaporize
 
 The opposite of "materialize" is "vaporize": this copies data from a local

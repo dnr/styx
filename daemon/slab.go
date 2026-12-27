@@ -96,7 +96,9 @@ func (s *Server) setupKnownSlabs() error {
 	locs := []erofs.SlabLoc{
 		{SlabId: 0},
 		{SlabId: manifestSlabOffset},
-		{SlabId: imageSlabOffset},
+	}
+	if s.ondemand() {
+		locs = append(locs, erofs.SlabLoc{SlabId: imageSlabOffset})
 	}
 	if err := s.db.View(func(tx *bbolt.Tx) error {
 		return tx.Bucket(slabBucket).ForEach(func(k, _ []byte) error {

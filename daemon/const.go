@@ -26,6 +26,7 @@ var (
 	gcstateBucket   = []byte("gcstate")
 	fakeCacheBucket = []byte("fakecache")
 
-	metaSchema = []byte("schema")
-	metaParams = []byte("params")
+	metaSchema      = []byte("schema")
+	metaParams      = []byte("params")
+	metaNonOnDemand = []byte("non-on-demand") // flag for non-on-demand mode
 )
